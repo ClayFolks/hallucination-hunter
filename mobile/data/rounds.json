@@ -1,0 +1,557 @@
+{
+  "note": "Training material. Real citations are used as the genuine options. Fake citations, surveys, charts and quoted documents were written for this game.",
+  "types": {
+    "citation": "Fake citations",
+    "stat": "Twisted stats",
+    "chart": "Misleading charts",
+    "quote": "Out-of-time quotes"
+  },
+  "rounds": [
+    {
+      "id": "c1",
+      "type": "citation",
+      "prompt": "Which citation is made up?",
+      "options": [
+        {
+          "text": "LeCun, Y., Bengio, Y., & Hinton, G. (2015). Deep learning. Nature, 521(7553), 436–444.",
+          "doi": "10.1038/nature14539"
+        },
+        {
+          "text": "Okafor, M. T., & Lindqvist, P. (2019). Deep learning removes sampling error in clinical trials. Nature Medicine, 25(13), 2101–2114.",
+          "doi": "10.1038/s41591-019-9999-x"
+        },
+        {
+          "text": "Ioannidis, J. P. A. (2005). Why most published research findings are false. PLoS Medicine, 2(8), e124.",
+          "doi": "10.1371/journal.pmed.0020124"
+        }
+      ],
+      "answer": 1,
+      "why": "Nature Medicine is a monthly journal, so volume 25 has no issue 13. The DOI is not registered either.",
+      "habit": "Paste the DOI into doi.org. A real one opens the paper; an invented one shows an error."
+    },
+    {
+      "id": "c2",
+      "type": "citation",
+      "prompt": "Which citation is made up?",
+      "options": [
+        {
+          "text": "Vosoughi, S., Roy, D., & Aral, S. (2018). The spread of true and false news online. Science, 359(6380), 1146–1151.",
+          "doi": "10.1126/science.aap9559"
+        },
+        {
+          "text": "Tversky, A., & Kahneman, D. (1981). The framing of decisions and the psychology of choice. Science, 211(4481), 453–458.",
+          "doi": "10.1126/science.7455683"
+        },
+        {
+          "text": "Hale, R. J., & Moreau, C. (2018). Readers trust confident machines over careful experts. Science, 362(6412), 288–291.",
+          "doi": "10.1038/science.aav4412"
+        }
+      ],
+      "answer": 2,
+      "why": "The DOI prefix gives it away. Papers in Science start with 10.1126. The prefix 10.1038 belongs to Nature.",
+      "habit": "Compare the DOI prefix with other papers from the same journal."
+    },
+    {
+      "id": "c3",
+      "type": "citation",
+      "prompt": "Which citation is made up?",
+      "options": [
+        {
+          "text": "Whitcombe, A. (1962). Pattern learning in simple electrical networks. Nature Machine Intelligence, 1(2), 31–38.",
+          "doi": "10.1038/s42256-962-0031-7"
+        },
+        {
+          "text": "Turing, A. M. (1950). Computing machinery and intelligence. Mind, LIX(236), 433–460.",
+          "doi": "10.1093/mind/LIX.236.433"
+        },
+        {
+          "text": "Codd, E. F. (1970). A relational model of data for large shared data banks. Communications of the ACM, 13(6), 377–387.",
+          "doi": "10.1145/362384.362685"
+        }
+      ],
+      "answer": 0,
+      "why": "Nature Machine Intelligence published its first issue in January 2019, so it could not carry a 1962 paper.",
+      "habit": "When a citation looks odd, check when the journal started."
+    },
+    {
+      "id": "c4",
+      "type": "citation",
+      "prompt": "One citation uses a real DOI that belongs to a different paper. Which one?",
+      "options": [
+        {
+          "text": "Shannon, C. E. (1948). A mathematical theory of communication. Bell System Technical Journal, 27(3), 379–423.",
+          "doi": "10.1002/j.1538-7305.1948.tb01338.x"
+        },
+        {
+          "text": "Jumper, J., et al. (2021). Highly accurate protein structure prediction with AlphaFold. Nature, 596(7873), 583–589.",
+          "doi": "10.1038/s41586-021-03819-2"
+        },
+        {
+          "text": "Ferrand, L., & Osei, K. (1953). Sleep loss and memory in shift workers. Nature, 171(4356), 737–738.",
+          "doi": "10.1038/171737a0"
+        }
+      ],
+      "answer": 2,
+      "why": "That DOI, volume and page range belong to Watson and Crick's 1953 paper on the structure of DNA. The title and authors were swapped.",
+      "habit": "A DOI that opens is not enough. Check that the title and authors on the page match the citation."
+    },
+    {
+      "id": "c5",
+      "type": "citation",
+      "prompt": "Which reference cannot exist?",
+      "options": [
+        {
+          "text": "Open Science Collaboration. (2015). Estimating the reproducibility of psychological science. Science, 349(6251).",
+          "doi": "10.1126/science.aac4716"
+        },
+        {
+          "text": "Brandt, S., & Iyer, N. (2023). Self-checking language models never hallucinate. arXiv preprint.",
+          "doi": "arXiv:2315.04821"
+        },
+        {
+          "text": "Silver, D., et al. (2016). Mastering the game of Go with deep neural networks and tree search. Nature, 529(7587), 484–489.",
+          "doi": "10.1038/nature16961"
+        }
+      ],
+      "answer": 1,
+      "why": "Modern arXiv numbers start with the year and month. 2315 would mean the fifteenth month of 2023.",
+      "habit": "Read arXiv numbers as YYMM. The third and fourth digits must be 01 to 12."
+    },
+    {
+      "id": "s1",
+      "type": "stat",
+      "prompt": "How does the post treat the source?",
+      "exhibit": {
+        "source": "Trial result: 2 in 10,000 people in the comparison group got the rash, against 1 in 10,000 in the tea group.",
+        "claim": "Drinking this tea cuts your risk of the rash in half!"
+      },
+      "options": [
+        "It hides how small the change is",
+        "It gets the arithmetic wrong",
+        "It reports the result fully"
+      ],
+      "answer": 0,
+      "why": "Going from 2 to 1 is half, so the arithmetic is right. The real change is 1 fewer case per 10,000 people.",
+      "habit": "When you see a percentage drop, ask: from what number to what number?"
+    },
+    {
+      "id": "s2",
+      "type": "stat",
+      "prompt": "What is wrong with the post?",
+      "exhibit": {
+        "source": "Support for the park plan was 40% in March and 50% in September.",
+        "claim": "Support for the park plan grew 10% in six months."
+      },
+      "options": [
+        "Nothing, 50 minus 40 is 10",
+        "It mixes up percent and percentage points",
+        "It reverses the dates"
+      ],
+      "answer": 1,
+      "why": "Support rose 10 percentage points. Relative to where it started, that is a 25% increase.",
+      "habit": "Use points for the gap between two percentages, and percent for growth from a starting value."
+    },
+    {
+      "id": "s3",
+      "type": "stat",
+      "prompt": "How does the post treat the source?",
+      "exhibit": {
+        "source": "In a survey of 1,200 students, those who ate breakfast daily reported higher grades than those who did not. The survey did not track changes over time.",
+        "claim": "Eating breakfast raises your grades, a survey of 1,200 students shows."
+      },
+      "options": [
+        "It turns a link into a cause",
+        "The sample is too small to report",
+        "It reports the result fairly"
+      ],
+      "answer": 0,
+      "why": "The survey found two things that go together. Sleep, income or routine could explain both.",
+      "habit": "Look for a trial or a before-and-after comparison before accepting words such as raises, causes or prevents."
+    },
+    {
+      "id": "s4",
+      "type": "stat",
+      "prompt": "What is the biggest problem with the post?",
+      "exhibit": {
+        "source": "We emailed 1,000 customers. 50 replied, and 40 of them said they loved the app.",
+        "claim": "80% of our customers love the app."
+      },
+      "options": [
+        "40 out of 50 is not 80%",
+        "Only 5% of customers answered",
+        "The survey was sent by email"
+      ],
+      "answer": 1,
+      "why": "The 80% describes the 50 people who replied. The other 950 customers said nothing, and happy users may be more likely to answer.",
+      "habit": "Find the number of people who answered, then the number who were asked."
+    },
+    {
+      "id": "s5",
+      "type": "stat",
+      "prompt": "How does the post treat the source?",
+      "exhibit": {
+        "source": "Survey of city workers: median commute 24 minutes in 2021, 26 minutes in 2023.",
+        "claim": "In this survey, the median commute rose two minutes from 2021 to 2023."
+      },
+      "options": [
+        "It exaggerates the change",
+        "It confuses the median with the average",
+        "It reports the result fairly"
+      ],
+      "answer": 2,
+      "why": "The numbers, dates, measure and scope all match the source. Good checking also means recognizing when a claim is fine.",
+      "habit": "Do not mark everything as false. Compare the claim with the source piece by piece."
+    },
+    {
+      "id": "s6",
+      "type": "stat",
+      "prompt": "What is wrong with the post?",
+      "exhibit": {
+        "source": "Ten people work here. Nine earn $40,000 and the owner earns $2,000,000. The mean salary is $236,000.",
+        "claim": "A typical worker here earns $236,000."
+      },
+      "options": [
+        "The mean was calculated wrong",
+        "The mean does not describe a typical worker",
+        "Salaries should never be averaged"
+      ],
+      "answer": 1,
+      "why": "One huge salary pulls the mean up. The median is $40,000, which is what nine of the ten people earn.",
+      "habit": "When someone says average, ask for the median too."
+    },
+    {
+      "id": "g1",
+      "type": "chart",
+      "prompt": "The second bar looks three times as tall. How much bigger is it really?",
+      "exhibit": {
+        "chart": {
+          "kind": "bar",
+          "labels": [
+            "Rival phone",
+            "Our phone"
+          ],
+          "values": [
+            96,
+            98
+          ],
+          "min": 95,
+          "max": 98.5,
+          "unit": "%"
+        },
+        "caption": "Our phone crushes the rival on battery health"
+      },
+      "options": [
+        "About 2%",
+        "About 50%",
+        "About 200%"
+      ],
+      "answer": 0,
+      "why": "The axis starts at 95, not 0. The real values are 96 and 98, a difference of about 2%.",
+      "habit": "On a bar chart, find the zero first. No zero means bar height tells you nothing.",
+      "reveal": {
+        "min": 0,
+        "max": 110
+      }
+    },
+    {
+      "id": "g2",
+      "type": "chart",
+      "prompt": "Is this chart fair?",
+      "exhibit": {
+        "chart": {
+          "kind": "bar",
+          "labels": [
+            "2022",
+            "2023"
+          ],
+          "values": [
+            40,
+            60
+          ],
+          "min": 0,
+          "max": 70,
+          "unit": ""
+        },
+        "caption": "Library visits per day rose by half"
+      },
+      "options": [
+        "No, the axis is cut off",
+        "No, the caption exaggerates",
+        "Yes, picture and caption match the numbers"
+      ],
+      "answer": 2,
+      "why": "The axis starts at zero, and going from 40 to 60 is a 50% rise. This one is honest.",
+      "habit": "Run the same checks on charts you like and charts you do not."
+    },
+    {
+      "id": "g3",
+      "type": "chart",
+      "prompt": "What should you ask before you share this?",
+      "exhibit": {
+        "chart": {
+          "kind": "line",
+          "labels": [
+            "2020",
+            "2021",
+            "2022",
+            "2023"
+          ],
+          "values": [
+            48,
+            52,
+            57,
+            63
+          ],
+          "min": 0,
+          "max": 100,
+          "unit": "k"
+        },
+        "caption": "Bus ridership is booming"
+      },
+      "options": [
+        "What happened before 2020?",
+        "Why is the line not a bar?",
+        "Who drew the chart?"
+      ],
+      "answer": 0,
+      "why": "Ridership was about 90,000 in 2014 and fell for years. The chart starts at the lowest point, so a partial recovery looks like a boom.",
+      "habit": "Ask for more years, especially when a chart starts at an unusual date.",
+      "reveal": {
+        "kind": "line",
+        "labels": [
+          "2014",
+          "'15",
+          "'16",
+          "'17",
+          "'18",
+          "'19",
+          "'20",
+          "'21",
+          "'22",
+          "2023"
+        ],
+        "values": [
+          90,
+          92,
+          88,
+          80,
+          71,
+          60,
+          48,
+          52,
+          57,
+          63
+        ],
+        "min": 0,
+        "max": 100
+      }
+    },
+    {
+      "id": "g4",
+      "type": "chart",
+      "prompt": "What makes growth look like it stalled?",
+      "exhibit": {
+        "chart": {
+          "kind": "line",
+          "labels": [
+            "2000",
+            "2010",
+            "2020",
+            "2021",
+            "2022",
+            "2023"
+          ],
+          "values": [
+            100,
+            140,
+            180,
+            184,
+            188,
+            192
+          ],
+          "min": 0,
+          "max": 220,
+          "unit": ""
+        },
+        "caption": "Membership growth collapsed after 2020"
+      },
+      "options": [
+        "The axis does not start at zero",
+        "The time steps are uneven",
+        "There are too many points"
+      ],
+      "answer": 1,
+      "why": "The first steps cover ten years and the later ones cover one, but they are drawn the same width. Membership grew by 4 a year the whole time.",
+      "habit": "Read the labels along the bottom. Equal spacing should mean equal time.",
+      "reveal": {
+        "kind": "line",
+        "labels": [
+          "2000",
+          "2010",
+          "2020",
+          "2021",
+          "2022",
+          "2023"
+        ],
+        "values": [
+          100,
+          140,
+          180,
+          184,
+          188,
+          192
+        ],
+        "x": [
+          2000,
+          2010,
+          2020,
+          2021,
+          2022,
+          2023
+        ],
+        "min": 0,
+        "max": 220
+      }
+    },
+    {
+      "id": "g5",
+      "type": "chart",
+      "prompt": "What happened to complaints?",
+      "exhibit": {
+        "chart": {
+          "kind": "line",
+          "labels": [
+            "Jan",
+            "Feb",
+            "Mar",
+            "Apr"
+          ],
+          "values": [
+            12,
+            18,
+            25,
+            33
+          ],
+          "min": 0,
+          "max": 40,
+          "unit": "",
+          "invert": true
+        },
+        "caption": "Look at that line drop"
+      },
+      "options": [
+        "They fell by more than half",
+        "They stayed about the same",
+        "They nearly tripled"
+      ],
+      "answer": 2,
+      "why": "The axis is upside down, with zero at the top. Complaints went from 12 to 33.",
+      "habit": "Check which way the axis runs before you read the slope.",
+      "reveal": {
+        "invert": false
+      }
+    },
+    {
+      "id": "q1",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "Several scientists of this city met on Tuesday evening to observe the new air pump, and the room was lit by thirty candles.",
+        "label": "Presented as: Philadelphia newspaper, 1798"
+      },
+      "options": [
+        "scientists",
+        "air pump",
+        "thirty candles"
+      ],
+      "answer": 0,
+      "why": "William Whewell coined the word scientist in the 1830s. In 1798 a writer would have said natural philosophers.",
+      "habit": "Look up the first known use of the most modern-sounding word."
+    },
+    {
+      "id": "q2",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "I send you a photograph of the harbor, though the ship was delayed by poor wind and the captain fears another week at anchor.",
+        "label": "Presented as: letter from a merchant, 1815"
+      },
+      "options": [
+        "poor wind",
+        "photograph",
+        "at anchor"
+      ],
+      "answer": 1,
+      "why": "Practical photography was announced to the public in 1839, and the word photograph dates from the same year.",
+      "habit": "Check the date of every technology a quote mentions."
+    },
+    {
+      "id": "q3",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "Word came by telegraph this morning that the train will be late, so we shall take our supper without him.",
+        "label": "Presented as: family letter, Baltimore, 1850"
+      },
+      "options": [
+        "telegraph",
+        "train",
+        "Nothing is out of place"
+      ],
+      "answer": 2,
+      "why": "Morse's line between Washington and Baltimore opened in 1844, and trains were already running. The details fit 1850. That does not prove the letter is real, only that this test found no problem.",
+      "habit": "Passing one test is not proof. Look for the original document as well."
+    },
+    {
+      "id": "q4",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "Our workers tend the looms like robots from the first whistle, and the electric lamps burn until nine.",
+        "label": "Presented as: mill owner's diary, 1905"
+      },
+      "options": [
+        "first whistle",
+        "electric lamps",
+        "robots"
+      ],
+      "answer": 2,
+      "why": "Karel Čapek's play R.U.R. introduced the word robot. It was published in 1920.",
+      "habit": "Familiar words can be younger than you think. Check a dictionary that gives first-use dates."
+    },
+    {
+      "id": "q5",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "Write to me at the hotel, and mind the ZIP code this time. The radio says rain until Friday, so the motor trip must wait.",
+        "label": "Presented as: postcard, 1935"
+      },
+      "options": [
+        "ZIP code",
+        "The radio",
+        "motor trip"
+      ],
+      "answer": 0,
+      "why": "The US Post Office introduced ZIP codes in 1963. Radios and motor trips were common in 1935.",
+      "habit": "Addresses, phone numbers and prices often expose a faked document."
+    },
+    {
+      "id": "q6",
+      "type": "quote",
+      "prompt": "Which part does not belong in this document?",
+      "exhibit": {
+        "quote": "The ship's doctor gave each man lemon juice, saying its vitamins would hold off scurvy until we made port.",
+        "label": "Presented as: sailor's journal, 1860"
+      },
+      "options": [
+        "lemon juice",
+        "vitamins",
+        "scurvy"
+      ],
+      "answer": 1,
+      "why": "Casimir Funk proposed the word vitamine in 1912. Sailors had used citrus against scurvy long before that, without knowing why it worked.",
+      "habit": "A true practice can carry a false explanation. Check when the idea was named."
+    }
+  ]
+}

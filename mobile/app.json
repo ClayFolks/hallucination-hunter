@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "Hallucination Hunter",
+    "slug": "hallucination-hunter",
+    "version": "1.0.0",
+    "description": "AI-era verification gym and live citation auditor: spot fake citations, twisted stats, misleading charts and anachronistic quotes, then check real sources against Crossref, OpenAlex and the Wayback Machine. Made by Farbod Yekta.",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "splash": {
+      "image": "./assets/icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#dde4e6"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.clayfolks.hallucinationhunter"
+    },
+    "android": {
+      "package": "com.clayfolks.hallucinationhunter",
+      "adaptiveIcon": {
+        "foregroundImage": "./assets/icon.png",
+        "backgroundColor": "#1b2226"
+      }
+    },
+    "web": {
+      "favicon": "./assets/icon.png"
+    }
+  }
+}

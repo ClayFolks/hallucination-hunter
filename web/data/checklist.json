@@ -1,0 +1,44 @@
+{
+  "items": [
+    {
+      "id": "origin",
+      "text": "I found the original source, not a repost or a summary."
+    },
+    {
+      "id": "opens",
+      "text": "I opened every link and DOI, and each one goes where it says."
+    },
+    {
+      "id": "match",
+      "text": "The title, authors and year on the page match the citation."
+    },
+    {
+      "id": "claim",
+      "text": "I read the part that supports the claim."
+    },
+    {
+      "id": "numbers",
+      "text": "I know the starting number, the sample size and who was asked."
+    },
+    {
+      "id": "chart",
+      "text": "I checked where each chart axis starts and which dates it covers."
+    },
+    {
+      "id": "quote",
+      "text": "Quotes appear word for word in a dated original."
+    },
+    {
+      "id": "second",
+      "text": "A second, independent source agrees."
+    },
+    {
+      "id": "date",
+      "text": "The information is current, and the paper has not been retracted."
+    },
+    {
+      "id": "feeling",
+      "text": "I would check it this carefully even if I disagreed with it."
+    }
+  ]
+}

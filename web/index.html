@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<!-- Made by Farbod Yekta. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hallucination Hunter: spot what AI made up</title>
+<meta name="description" content="Practice spotting fake citations, twisted stats and misleading charts, then check real sources against live databases.">
+<meta name="theme-color" content="#1b2226">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>Hallucination Hunter</h1>
+  <nav aria-label="Sections">
+    <a href="#train">Train</a><a href="#audit">Check a source</a><a href="#share">Before you share</a><a href="#record">My record</a>
+  </nav>
+</header>
+<main>
+  <section id="train">
+    <div id="lobby">
+      <h2>Can you tell what is made up?</h2>
+      <p class="lead">Study each exhibit, pick an answer, and say how sure you are. You score well by being right, and by knowing when you might be wrong.</p>
+      <button id="startMixed" type="button" class="solid">Start 8 mixed rounds</button>
+      <h3>Or practice one skill</h3>
+      <div id="typeList" class="types"></div>
+    </div>
+    <div id="round" hidden></div>
+  </section>
+
+  <section id="audit" hidden>
+    <h2>Check a source</h2>
+    <p class="lead">Paste a paper title, full citation, DOI or web address. Put each one on its own line, up to 10.</p>
+    <form id="auditForm">
+      <label for="auditText">Sources to check</label>
+      <textarea id="auditText" rows="5" spellcheck="false"></textarea>
+      <div class="row"><button class="solid" id="auditGo">Check sources</button><button type="button" id="auditSample">Try examples</button></div>
+    </form>
+    <p id="auditStatus" role="status"></p>
+    <div id="results"></div>
+    <p class="fine">Your text goes to Crossref, OpenAlex, DOI.org and the Internet Archive, and nowhere else. A source that exists can still be misquoted, so read it before you rely on it.</p>
+  </section>
+
+  <section id="share" hidden>
+    <h2>Before you share</h2>
+    <p class="lead">Tick off what you have done. Skip a line only if it does not apply.</p>
+    <ul id="checklist"></ul>
+    <p id="checkStatus" role="status"></p>
+    <div class="row"><button id="copyList" type="button">Copy checklist</button><button id="clearList" type="button">Start over</button></div>
+  </section>
+
+  <section id="record" hidden>
+    <h2>My record</h2>
+    <div id="stats"></div>
+  </section>
+</main>
+<footer><p>Fake exhibits were written for training. Your record stays in this browser.</p><p>Copyright (c) 2026 ClayFolks. MIT License.</p></footer>
+<script type="module" src="app.js"></script>
+</body>
+</html>
