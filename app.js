@@ -11,6 +11,28 @@ mem = { history: Array.isArray(mem.history) ? mem.history : [], checks: Array.is
 const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* storage can be blocked */ } };
 let rounds, checklist, known = [], session = null;
 
+// ---------- ClayFolks Pro gate ----------
+let pro = null;
+function isPro() { return Boolean(pro && pro.isUnlocked()); }
+function needPro(name) { return pro ? pro.requirePro(name) : false; }
+function applyProGating() {
+  const G = window.ClayFolksGate;
+  if (!G) return;
+  const lk = !isPro();
+  for (const a of document.querySelectorAll("nav a")) {
+    G.markTab(a, lk && ["#audit", "#record"].includes(a.getAttribute("href")));
+  }
+  for (const b of $("typeList").querySelectorAll("button")) G.markTab(b, lk);
+  const blocks = [
+    [$("audit"), "Live Citation Auditor", "Check up to 10 paper titles, citations, DOIs or web addresses against Crossref, OpenAlex, DOI.org and the Wayback Machine with Pro."],
+    [$("record"), "My Record & Calibration", "Track accuracy, streaks, calibration and skill breakdowns, and export your record, with Pro."],
+  ];
+  for (const [host, title, text] of blocks) {
+    if (!host) continue;
+    if (lk) G.overlay(host, title, text); else G.removeOverlay(host);
+  }
+}
+
 // ---------- Charts ----------
 function chartSvg(c) {
   const W = 640, H = 300, L = 72, R = 24, T = 20, B = 36, n = c.values.length;
@@ -45,7 +67,7 @@ function exhibit(r, open) {
   return box;
 }
 
-function start(type) { session = { list: buildSession(rounds.rounds, type), i: 0, log: [] }; showRound(); }
+function start(type) { if (type !== "mixed" && !isPro()) { needPro("Single-skill practice rounds"); return; } session = { list: buildSession(rounds.rounds, type), i: 0, log: [] }; showRound(); }
 function quit() { session = null; $("round").hidden = true; $("lobby").hidden = false; }
 
 function showRound(answered) {
@@ -110,6 +132,7 @@ function resultCard(r) {
 }
 async function runAudit(e) {
   e.preventDefault();
+  if (!isPro()) { needPro("Live Citation Auditor"); return; }
   const lines = [...new Set($("auditText").value.split("\n").map((s) => s.trim()).filter(Boolean))];
   if (!lines.length) { $("auditStatus").textContent = "Paste at least one source first."; $("auditText").focus(); return; }
   const list = lines.slice(0, 10), out = [];
@@ -170,6 +193,14 @@ async function init() {
   try { [rounds, checklist] = await Promise.all([load("data/rounds.json"), load("data/checklist.json")]); }
   catch { document.querySelector("main").replaceChildren(el("p", { textContent: "The app data did not load. Open this page from a web server (npm start) and reload." })); return; }
   load("data/known-sources.json").then((k) => { known = k.sources; }).catch(() => {});
+  if (window.ClayFolksPro && window.ClayFolksProConfig) {
+    const cfg = window.ClayFolksProConfig;
+    pro = window.ClayFolksPro.init({
+      app: cfg.slug, buyBundleUrl: cfg.buyBundleUrl, buyAllUrl: cfg.buyAllUrl,
+      mount: "header", freeLabel: "Free Mode",
+      onChange: () => { applyProGating(); route(); },
+    });
+  }
   $("typeList").append(...Object.entries(rounds.types).map(([k, t]) => { const n = rounds.rounds.filter((r) => r.type === k).length; const b = el("button", { type: "button" }, t, el("span", { textContent: n + " rounds" })); b.onclick = () => start(k); return b; }));
   $("startMixed").onclick = () => start("mixed");
   $("auditForm").onsubmit = runAudit;
@@ -178,6 +209,7 @@ async function init() {
   $("copyList").onclick = async () => { try { await navigator.clipboard.writeText(checklist.items.map((i) => "[" + (mem.checks.includes(i.id) ? "x" : " ") + "] " + i.text).join("\n")); checkStatus("Checklist copied."); } catch { checkStatus("Your browser blocked copying."); } };
   showChecklist();
   addEventListener("hashchange", route);
+  applyProGating();
   route();
 }
 init();
