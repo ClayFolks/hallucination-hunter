@@ -1,63 +1,137 @@
 <!DOCTYPE html>
 <!-- Made by Farbod Yekta. -->
-<html lang="en">
+<html lang="en" data-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Hallucination Hunter: spot what AI made up</title>
-<meta name="description" content="Practice spotting fake citations, twisted stats and misleading charts, then check real sources against live databases.">
-<meta name="theme-color" content="#1b2226">
+<title>Hallucination Hunter: AI Output Verification &amp; Fact-Check Workbench</title>
+<meta name="description" content="AI Output Verification &amp; Fact-Check Workbench: extract atomic claims from AI-generated text, flag hallucination signatures, run verification checklists with sources and confidence scoring, track audit history and export Claim Verification Reports.">
+<meta name="theme-color" content="#0f141b">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="icons/icon-192.png">
 <link rel="stylesheet" href="styles.css">
+<script>
+  try { var t = localStorage.getItem("hallucination-hunter.theme"); if (t === "light" || t === "dark") document.documentElement.dataset.theme = t; } catch (e) {}
+</script>
 </head>
 <body>
-<header>
-  <h1>Hallucination Hunter</h1>
-  <nav aria-label="Sections">
-    <a href="#train">Train</a><a href="#audit">Check a source</a><a href="#share">Before you share</a><a href="#record">My record</a>
-  </nav>
-</header>
-<main>
-  <section id="train">
-    <div id="lobby">
-      <h2>Can you tell what is made up?</h2>
-      <p class="lead">Study each exhibit, pick an answer, and say how sure you are. You score well by being right, and by knowing when you might be wrong.</p>
-      <button id="startMixed" type="button" class="solid">Start 8 mixed rounds</button>
-      <h3>Or practice one skill</h3>
-      <div id="typeList" class="types"></div>
+<header class="topbar">
+  <div class="brand">
+    <img src="icons/icon.svg" alt="" width="28" height="28">
+    <div class="brand-text">
+      <span class="brand-name">Hallucination Hunter</span>
+      <span class="brand-sub">AI Output Verification &amp; Fact-Check Workbench</span>
     </div>
-    <div id="round" hidden></div>
+  </div>
+  <nav class="views" role="tablist" aria-label="Workbench sections">
+    <button type="button" role="tab" data-view="workbench" aria-selected="true">Verification workbench</button>
+    <button type="button" role="tab" data-view="signatures" aria-selected="false">Signature guide</button>
+    <button type="button" role="tab" data-view="history" aria-selected="false">Audit history</button>
+    <button type="button" role="tab" data-view="reports" aria-selected="false">Reports</button>
+  </nav>
+  <div class="top-actions">
+    <button type="button" id="helpBtn" title="Keyboard shortcuts (?)">Shortcuts</button>
+    <button type="button" id="themeBtn" title="Switch light / dark theme">Light</button>
+    <span id="pro-slot"></span>
+  </div>
+</header>
+
+<main>
+  <section class="view" id="view-workbench" aria-label="Verification workbench">
+    <div class="page-head">
+      <div>
+        <h2>Claim extraction and verification</h2>
+        <p>Paste AI-generated text or load a domain audit. The workbench extracts atomic claims, flags hallucination signatures, and lets you record checklist results, sources, verdicts and confidence for each claim.</p>
+      </div>
+      <div class="tools">
+        <label class="inline">Domain audit <select id="domainPicker" aria-label="Domain audit"><option value="">Load a domain audit…</option></select></label>
+        <button type="button" id="newAuditBtn">New audit</button>
+      </div>
+    </div>
+    <div class="cols-side-r">
+      <div class="stack">
+        <section class="card">
+          <header><h3>AI-generated text</h3><span class="muted" id="textStats"></span></header>
+          <div class="card-body">
+            <div class="form-grid">
+              <label class="field">Audit title <input type="text" id="auditTitle" placeholder="e.g. Vendor comparison draft, section 2"></label>
+              <label class="field">Domain <select id="auditDomain"><option>General</option><option>Legal citations</option><option>Financial filings</option><option>Medical claims</option><option>Technical API docs</option><option>Historical statistics</option></select></label>
+              <label class="field full">Text to verify <textarea id="auditText" rows="8" placeholder="Paste the AI-generated passage here."></textarea></label>
+            </div>
+            <div class="tools" style="margin-top:10px">
+              <button type="button" class="primary" id="extractBtn">Extract claims <kbd>Ctrl</kbd><kbd>Enter</kbd></button>
+              <button type="button" id="saveAuditBtn">Save to history <kbd>Ctrl</kbd><kbd>S</kbd></button>
+            </div>
+          </div>
+        </section>
+        <div class="kpis">
+          <div class="kpi"><div class="k">Claims extracted</div><div class="v" id="kpiClaims">0</div><div class="s" id="kpiReviewed">0 reviewed</div></div>
+          <div class="kpi"><div class="k">Flagged claims</div><div class="v" id="kpiFlagged">0</div><div class="s">With signature matches</div></div>
+          <div class="kpi"><div class="k">Average confidence</div><div class="v" id="kpiConf">—</div><div class="s">Across claims</div></div>
+          <div class="kpi"><div class="k">Unsupported or false</div><div class="v" id="kpiBad">0</div><div class="s">Reviewer verdicts</div></div>
+          <div class="kpi"><div class="k">Review progress</div><div class="v" id="kpiProgress">0%</div><div class="s" id="kpiSourced">0 with sources</div></div>
+        </div>
+        <section class="card">
+          <header><h3>Claims</h3><div class="tools"><label class="inline"><input type="checkbox" id="onlyFlagged"> Flagged only</label></div></header>
+          <div class="table-wrap"><table class="grid" id="claimsTable"></table></div>
+        </section>
+      </div>
+      <aside class="stack">
+        <section class="card" id="claimDetail"><header><h3>Claim verification</h3></header><div class="card-body"><div class="empty">Select a claim to run its verification checklist.</div></div></section>
+        <section class="card">
+          <header><h3>Reviewer notes</h3></header>
+          <div class="card-body"><textarea id="auditNotes" rows="3" placeholder="Overall assessment, escalation, follow-up."></textarea></div>
+        </section>
+      </aside>
+    </div>
   </section>
 
-  <section id="audit" hidden>
-    <h2>Check a source</h2>
-    <p class="lead">Paste a paper title, full citation, DOI or web address. Put each one on its own line, up to 10.</p>
-    <form id="auditForm">
-      <label for="auditText">Sources to check</label>
-      <textarea id="auditText" rows="5" spellcheck="false"></textarea>
-      <div class="row"><button class="solid" id="auditGo">Check sources</button><button type="button" id="auditSample">Try examples</button></div>
-    </form>
-    <p id="auditStatus" role="status"></p>
-    <div id="results"></div>
-    <p class="fine">Your text goes to Crossref, OpenAlex, DOI.org and the Internet Archive, and nowhere else. A source that exists can still be misquoted, so read it before you rely on it.</p>
+  <section class="view" id="view-signatures" aria-label="Signature guide" hidden>
+    <div class="page-head"><div><h2>Hallucination signature guide</h2><p>Common patterns that indicate an AI output may contain fabricated or unreliable content, and how to verify them.</p></div></div>
+    <div class="cols-2" id="signatureGrid"></div>
   </section>
 
-  <section id="share" hidden>
-    <h2>Before you share</h2>
-    <p class="lead">Tick off what you have done. Skip a line only if it does not apply.</p>
-    <ul id="checklist"></ul>
-    <p id="checkStatus" role="status"></p>
-    <div class="row"><button id="copyList" type="button">Copy checklist</button><button id="clearList" type="button">Start over</button></div>
+  <section class="view" id="view-history" aria-label="Audit history" hidden>
+    <div class="page-head"><div><h2>Verification audit history</h2><p>Saved audits stored only in this browser.</p></div><div class="tools"><button type="button" class="danger" id="clearHistoryBtn">Clear history</button></div></div>
+    <div class="kpis" id="historyKpis"></div>
+    <section class="card"><div class="table-wrap"><table class="grid" id="historyTable"></table></div></section>
   </section>
 
-  <section id="record" hidden>
-    <h2>My record</h2>
-    <div id="stats"></div>
+  <section class="view" id="view-reports" aria-label="Reports" hidden>
+    <div class="page-head">
+      <div><h2>Claim Verification Reports</h2><p>Export the current audit as CSV, JSON or Markdown, or open a printable report and save it as PDF.</p></div>
+      <div class="tools">
+        <button type="button" id="exportMdBtn">Export Markdown</button>
+        <button type="button" id="exportCsvBtn">Export CSV <span class="pro-tag" data-pro-tag hidden>PRO</span></button>
+        <button type="button" id="exportJsonBtn">Export JSON <span class="pro-tag" data-pro-tag hidden>PRO</span></button>
+        <button type="button" class="primary" id="printBtn">Printable report / PDF <span class="pro-tag" data-pro-tag hidden>PRO</span></button>
+      </div>
+    </div>
+    <section class="card"><div class="card-body" id="reportPreview"></div></section>
   </section>
 </main>
-<footer><p>Fake exhibits were written for training. Your record stays in this browser.</p><p>Copyright (c) 2026 ClayFolks. MIT License.</p></footer>
+
+<footer class="statusbar">
+  <span id="statusText">Ready</span>
+  <span class="spacer"></span>
+  <span class="keys"><kbd>Ctrl</kbd><kbd>Enter</kbd> Extract · <kbd>Ctrl</kbd><kbd>S</kbd> Save · <kbd>Alt</kbd><kbd>1</kbd>–<kbd>4</kbd> Sections · <kbd>?</kbd> Shortcuts</span>
+  <span>Verification aid</span>
+  <span>Copyright (c) 2026 ClayFolks</span>
+</footer>
+
+<dialog class="modal" id="helpModal">
+  <header><h3>Keyboard shortcuts</h3><button type="button" class="small" data-close>Close</button></header>
+  <div class="card-body"><table>
+    <tr><td><kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>Enter</kbd></td><td>Extract claims</td></tr>
+    <tr><td><kbd>Ctrl</kbd> / <kbd>Cmd</kbd> + <kbd>S</kbd></td><td>Save the audit to history</td></tr>
+    <tr><td><kbd>Alt</kbd> + <kbd>1</kbd> … <kbd>4</kbd></td><td>Switch sections</td></tr>
+    <tr><td><kbd>J</kbd> / <kbd>K</kbd></td><td>Next / previous claim</td></tr>
+    <tr><td><kbd>?</kbd></td><td>Show this list</td></tr>
+  </table></div>
+</dialog>
+<div class="toast" id="toast" hidden></div>
+
 <script src="license-core.js"></script>
 <script src="pro-gate.js"></script>
 <script type="module" src="app.js"></script>

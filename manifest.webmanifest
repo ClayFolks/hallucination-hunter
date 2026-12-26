@@ -1,13 +1,13 @@
 {
-  "name": "Hallucination Hunter",
+  "name": "Hallucination Hunter: Verification Workbench",
   "short_name": "Hunter",
-  "description": "AI-era verification gym and live citation auditor: spot fake citations, twisted stats, misleading charts and anachronistic quotes, then check real sources against Crossref, OpenAlex and the Wayback Machine. Made by Farbod Yekta.",
+  "description": "AI Output Verification & Fact-Check Workbench: claim extraction, hallucination signature flags, verification checklists with sources, confidence scoring, audit history and Claim Verification Reports. Made by Farbod Yekta.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
   "orientation": "any",
-  "background_color": "#dde4e6",
-  "theme_color": "#1b2226",
+  "background_color": "#0f141b",
+  "theme_color": "#0f141b",
   "categories": [
     "education",
     "productivity"
