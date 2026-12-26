@@ -79,6 +79,16 @@ mobile/   React Native app
 tests/    engine tests
 ```
 
+## Free vs. Pro
+
+Hallucination Hunter is free for its core features (about 25% of the features). Pro unlocks the rest with a ClayFolks license key.
+
+- [$4.99 Hallucination Hunter Pro License](https://payhip.com/b/uF73g)
+- [$24.99 ClayFolks Bundle 2 (10 New Apps)](https://payhip.com/b/SZ2GI)
+- [$29.99 ClayFolks All-Access Pass](https://payhip.com/b/DQT94)
+
+To activate, click **Unlock Pro** in the app and paste the license key from your Payhip download. The key is checked on your device, and Pro stays unlocked in that browser until you click **Clear / Lock**.
+
 ## License
 
 MIT. Copyright (c) 2026 ClayFolks.
