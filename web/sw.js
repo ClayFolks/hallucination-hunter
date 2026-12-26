@@ -1,12 +1,14 @@
 // Made by Farbod Yekta.
 // App shell is served from cache and refreshed in the background, so the app opens offline.
 const PREFIX = "hallucination-hunter-";
-const VERSION = PREFIX + "v3";
+const VERSION = PREFIX + "v4-workbench";
 const SHELL = [
   "./",
   "index.html",
   "styles.css",
   "core.js",
+  "verify-core.js",
+  "audits-data.js",
   "license-core.js",
   "pro-gate.js",
   "app.js",

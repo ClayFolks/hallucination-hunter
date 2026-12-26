@@ -1,216 +1,316 @@
 // Made by Farbod Yekta.
-import { CONFIDENCE, buildSession, scoreHistory, auditSource } from "./core.js";
+// Hallucination Hunter - AI Output Verification & Fact-Check Workbench UI.
+import { SIGNATURES, CHECKS, VERDICTS, extractClaims, confidenceScore, confidenceLabel, auditSummary, reportCSV, reportJSON, reportMarkdown, downloadName } from "./verify-core.js";
+import { DOMAIN_AUDITS, FREE_DOMAIN_COUNT } from "./audits-data.js";
 
+const STORE = "hallucination-hunter.workbench.v2";
+const FREE_HISTORY = 3;
+const FREE_CLAIMS = 8;
+const VIEWS = ["workbench", "signatures", "history", "reports"];
 const $ = (id) => document.getElementById(id);
-const el = (tag, props, ...kids) => { const n = Object.assign(document.createElement(tag), props || {}); n.append(...kids.filter((k) => k !== null && k !== undefined && k !== false)); return n; };
-const pct = (n) => Math.round(n * 100) + "%";
-const KEY = "hallucination-hunter";
-let mem = {};
-try { mem = JSON.parse(localStorage.getItem(KEY)) || {}; } catch { /* storage can be blocked */ }
-mem = { history: Array.isArray(mem.history) ? mem.history : [], checks: Array.isArray(mem.checks) ? mem.checks : [] };
-const keep = () => { try { localStorage.setItem(KEY, JSON.stringify(mem)); } catch { /* storage can be blocked */ } };
-let rounds, checklist, known = [], session = null;
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const sigById = new Map(SIGNATURES.map((s) => [s.id, s]));
+const VERDICT_LABEL = { unverified: "Unverified", supported: "Supported", "partially-supported": "Partially supported", unsupported: "Unsupported", false: "False", "not-checkable": "Not checkable" };
 
-// ---------- ClayFolks Pro gate ----------
 let pro = null;
-function isPro() { return Boolean(pro && pro.isUnlocked()); }
-function needPro(name) { return pro ? pro.requirePro(name) : false; }
-function applyProGating() {
-  const G = window.ClayFolksGate;
-  if (!G) return;
-  const lk = !isPro();
-  for (const a of document.querySelectorAll("nav a")) {
-    G.markTab(a, lk && ["#audit", "#record"].includes(a.getAttribute("href")));
+const isPro = () => !!(pro && pro.isUnlocked());
+function needPro(feature) { if (isPro()) return false; if (pro) pro.requirePro(feature); return true; }
+
+function load() { try { const v = JSON.parse(localStorage.getItem(STORE) || "null"); if (v && Array.isArray(v.history)) return v; } catch {} return { history: [] }; }
+const db = load();
+function persist() { try { localStorage.setItem(STORE, JSON.stringify(db)); } catch { toast("Browser storage is unavailable; changes will not be saved."); } }
+
+function uid() { return "a" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
+function blankAudit() { const now = new Date().toISOString(); return { id: uid(), title: "", domain: "General", text: "", notes: "", claims: [], createdAt: now, updatedAt: now, saved: false }; }
+let current = blankAudit();
+let selected = null;
+
+let toastTimer;
+function toast(msg) { const t = $("toast"); t.textContent = msg; t.hidden = false; clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600); }
+function status(msg) { $("statusText").textContent = msg; }
+
+let view = "workbench";
+function showView(v) {
+  if (!VIEWS.includes(v)) v = "workbench";
+  view = v;
+  for (const x of VIEWS) $("view-" + x).hidden = x !== v;
+  document.querySelectorAll(".views [data-view]").forEach((b) => b.setAttribute("aria-selected", String(b.dataset.view === v)));
+  if (v === "history") renderHistory();
+  if (v === "reports") renderReport();
+  if (location.hash.slice(1) !== v) history.replaceState(null, "", "#" + v);
+}
+document.querySelectorAll(".views [data-view]").forEach((b) => b.addEventListener("click", () => showView(b.dataset.view)));
+
+function applyTheme(t) { document.documentElement.dataset.theme = t; $("themeBtn").textContent = t === "dark" ? "Light" : "Dark"; try { localStorage.setItem("hallucination-hunter.theme", t); } catch {} }
+applyTheme(document.documentElement.dataset.theme === "light" ? "light" : "dark");
+$("themeBtn").onclick = () => applyTheme(document.documentElement.dataset.theme === "dark" ? "light" : "dark");
+
+/* ---------- form ---------- */
+function fillForm() {
+  $("auditTitle").value = current.title;
+  $("auditDomain").value = current.domain || "General";
+  $("auditText").value = current.text;
+  $("auditNotes").value = current.notes || "";
+  renderAll();
+}
+function readForm() {
+  current.title = $("auditTitle").value.trim();
+  current.domain = $("auditDomain").value;
+  current.text = $("auditText").value;
+  current.notes = $("auditNotes").value;
+}
+function renderDomainPicker() {
+  $("domainPicker").innerHTML = '<option value="">Load a domain audit…</option>' + DOMAIN_AUDITS.map((d, i) => '<option value="' + d.id + '">' + esc(d.domain) + (!isPro() && i >= FREE_DOMAIN_COUNT ? " (Pro)" : "") + "</option>").join("");
+}
+$("domainPicker").onchange = (e) => {
+  const i = DOMAIN_AUDITS.findIndex((d) => d.id === e.target.value);
+  e.target.value = "";
+  if (i < 0) return;
+  if (!isPro() && i >= FREE_DOMAIN_COUNT) { needPro(DOMAIN_AUDITS[i].domain + " domain audit"); return; }
+  const d = DOMAIN_AUDITS[i];
+  current = blankAudit();
+  Object.assign(current, { title: d.title, domain: d.domain, text: d.text });
+  fillForm(); extract();
+};
+$("newAuditBtn").onclick = () => { current = blankAudit(); selected = null; fillForm(); status("New audit"); };
+
+function extract() {
+  readForm();
+  if (!current.text.trim()) { toast("Paste AI-generated text first."); $("auditText").focus(); return; }
+  const previous = new Map((current.claims || []).map((c) => [c.text, c]));
+  current.claims = extractClaims(current.text).map((c) => { const p = previous.get(c.text); return p ? { ...c, checks: p.checks, sources: p.sources, verdict: p.verdict, reviewerConfidence: p.reviewerConfidence, notes: p.notes } : c; });
+  selected = current.claims.length ? 0 : null;
+  renderAll();
+  status("Extracted " + current.claims.length + " claims");
+}
+$("extractBtn").onclick = extract;
+
+function saveAudit() {
+  readForm();
+  if (!current.claims.length) { if (current.text.trim()) extract(); else { toast("Nothing to save yet."); return; } }
+  const idx = db.history.findIndex((a) => a.id === current.id);
+  if (idx < 0 && !isPro() && db.history.length >= FREE_HISTORY) { needPro("More than " + FREE_HISTORY + " saved audits"); return; }
+  current.saved = true;
+  current.updatedAt = new Date().toISOString();
+  const copy = JSON.parse(JSON.stringify(current));
+  if (idx >= 0) db.history[idx] = copy; else db.history.unshift(copy);
+  persist();
+  toast("Audit saved to history"); status("Saved audit: " + (current.title || "Untitled audit"));
+}
+$("saveAuditBtn").onclick = saveAudit;
+
+/* ---------- rendering ---------- */
+function verdictBadge(v) {
+  const cls = v === "supported" ? "ok" : v === "false" || v === "unsupported" ? "bad" : v === "partially-supported" ? "warn" : "";
+  return '<span class="badge ' + cls + '">' + esc(VERDICT_LABEL[v] || v) + "</span>";
+}
+function confBadge(c) {
+  const s = confidenceScore(c);
+  const cls = s >= 75 ? "ok" : s >= 50 ? "info" : s >= 25 ? "warn" : "bad";
+  return '<span class="badge ' + cls + '">' + s + "</span>";
+}
+function visibleClaims() {
+  const only = $("onlyFlagged").checked;
+  return current.claims.map((c, i) => ({ c, i })).filter(({ c }) => !only || (c.flags || []).length);
+}
+function renderAll() {
+  const words = current.text.trim() ? current.text.trim().split(/\s+/).length : 0;
+  $("textStats").textContent = words + " words";
+  const sum = auditSummary(current);
+  $("kpiClaims").textContent = String(sum.claims);
+  $("kpiReviewed").textContent = sum.reviewed + " reviewed";
+  $("kpiFlagged").textContent = String(sum.flagged);
+  $("kpiFlagged").className = "v" + (sum.flagged ? " warn" : "");
+  $("kpiConf").textContent = sum.avgConfidence == null ? "—" : String(sum.avgConfidence);
+  $("kpiBad").textContent = String((sum.verdicts.unsupported || 0) + (sum.verdicts.false || 0));
+  $("kpiProgress").textContent = sum.progress + "%";
+  $("kpiSourced").textContent = sum.sourced + " with sources";
+  renderTable();
+  renderDetail();
+}
+function renderTable() {
+  const rows = visibleClaims();
+  let html = '<thead><tr><th>#</th><th>Claim</th><th>Type</th><th>Signatures</th><th>Verdict</th><th class="num">Confidence</th></tr></thead><tbody>';
+  if (!current.claims.length) html += '<tr><td colspan="6" class="empty">Extract claims from pasted text or load a domain audit.</td></tr>';
+  for (const { c, i } of rows) {
+    const locked = !isPro() && i >= FREE_CLAIMS;
+    html += '<tr class="clickable' + (selected === i ? " selected" : "") + '" data-i="' + i + '"><td class="muted num">' + (i + 1) + "</td><td>" + esc(c.text) + (locked ? ' <span class="pro-tag">PRO</span>' : "") + "</td><td>" + esc(c.type) + "</td><td>" +
+      ((c.flags || []).map((f) => '<span class="badge warn" title="' + esc(f.reason) + '">' + esc(sigById.get(f.id).name) + "</span>").join(" ") || '<span class="muted">—</span>') +
+      "</td><td>" + verdictBadge(c.verdict) + '</td><td class="num">' + confBadge(c) + "</td></tr>";
   }
-  for (const b of $("typeList").querySelectorAll("button")) G.markTab(b, lk);
-  const blocks = [
-    [$("audit"), "Live Citation Auditor", "Check up to 10 paper titles, citations, DOIs or web addresses against Crossref, OpenAlex, DOI.org and the Wayback Machine with Pro."],
-    [$("record"), "My Record & Calibration", "Track accuracy, streaks, calibration and skill breakdowns, and export your record, with Pro."],
-  ];
-  for (const [host, title, text] of blocks) {
-    if (!host) continue;
-    if (lk) G.overlay(host, title, text); else G.removeOverlay(host);
+  if (!isPro() && current.claims.length > FREE_CLAIMS) html += '<tr><td></td><td colspan="5" class="muted small-text">Free tier: verification of the first ' + FREE_CLAIMS + " claims. Pro verifies every claim.</td></tr>";
+  $("claimsTable").innerHTML = html + "</tbody>";
+}
+$("claimsTable").addEventListener("click", (e) => {
+  const tr = e.target.closest("tr[data-i]");
+  if (!tr) return;
+  const i = Number(tr.dataset.i);
+  if (!isPro() && i >= FREE_CLAIMS) { needPro("Verification of all extracted claims"); return; }
+  selected = i; renderTable(); renderDetail();
+  if (window.innerWidth <= 980) $("claimDetail").scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("onlyFlagged").onchange = renderTable;
+
+const CHECK_OPTS = [["", "Not checked"], ["pass", "Pass"], ["unclear", "Unclear"], ["fail", "Fail"]];
+function renderDetail() {
+  const box = $("claimDetail");
+  if (selected == null || !current.claims[selected]) { box.innerHTML = '<header><h3>Claim verification</h3></header><div class="card-body"><div class="empty">Select a claim to run its verification checklist.</div></div>'; return; }
+  const c = current.claims[selected];
+  const conf = confidenceScore(c);
+  let html = '<header><h3>Claim ' + (selected + 1) + ' verification</h3>' + verdictBadge(c.verdict) + "</header><div class=\"card-body stack\" style=\"gap:10px\">";
+  html += '<div class="note">' + esc(c.text) + '</div><div class="muted small-text">Type: ' + esc(c.type) + "</div>";
+  html += "<div><h3>Signature analysis</h3>" + ((c.flags || []).length ? '<ul style="margin:6px 0 0;padding-left:18px">' + c.flags.map((f) => "<li><strong>" + esc(sigById.get(f.id).name) + ":</strong> " + esc(f.reason) + "</li>").join("") + "</ul>" : '<p class="muted small-text" style="margin-top:4px">No hallucination signatures detected. Absence of signatures does not confirm accuracy.</p>') + "</div>";
+  html += '<div><h3>Verification checklist</h3><div class="stack" style="gap:4px;margin-top:6px">' + CHECKS.map((k) => '<label class="inline" style="justify-content:space-between;color:var(--text)"><span>' + esc(k.text) + '</span><select data-check="' + k.id + '">' + CHECK_OPTS.map(([v, l]) => '<option value="' + v + '"' + (((c.checks || {})[k.id] || "") === v ? " selected" : "") + ">" + l + "</option>").join("") + "</select></label>").join("") + "</div></div>";
+  html += '<div><h3>Sources</h3><ul class="list" style="margin-top:4px">' + ((c.sources || []).map((s, si) => '<li style="display:flex;justify-content:space-between;gap:8px;padding:4px 0"><a href="' + esc(s.url) + '" target="_blank" rel="noopener noreferrer">' + esc(s.title || s.url) + '</a><button type="button" class="small" data-rmsrc="' + si + '">Remove</button></li>').join("") || '<li class="muted small-text" style="padding:4px 0">No sources attached.</li>') + "</ul>" +
+    '<div class="tools" style="margin-top:6px"><input type="url" id="srcUrl" placeholder="https://source.example/…" style="flex:1;min-width:140px"><input type="text" id="srcTitle" placeholder="Source title" style="flex:1;min-width:100px"><button type="button" class="small" id="addSrcBtn">Attach</button></div></div>';
+  html += '<div class="form-grid"><label class="field">Verdict<select id="verdictSel">' + VERDICTS.map((v) => '<option value="' + v + '"' + (c.verdict === v ? " selected" : "") + ">" + VERDICT_LABEL[v] + "</option>").join("") + "</select></label>" +
+    '<label class="field">Reviewer confidence (0–100)' + (isPro() ? "" : ' <span class="pro-tag">PRO</span>') + '<input type="number" id="revConf" min="0" max="100" value="' + (c.reviewerConfidence ?? "") + '"' + (isPro() ? "" : " disabled") + "></label></div>";
+  html += '<label class="field">Claim notes<textarea id="claimNotes" rows="2">' + esc(c.notes || "") + "</textarea></label>";
+  html += '<div class="kpis"><div class="kpi"><div class="k">Confidence score</div><div class="v">' + conf + '</div><div class="s">' + confidenceLabel(conf) + " confidence</div></div></div>";
+  html += "</div>";
+  box.innerHTML = html;
+}
+$("claimDetail").addEventListener("change", (e) => {
+  if (selected == null) return;
+  const c = current.claims[selected];
+  const t = e.target;
+  if (t.dataset && t.dataset.check) { c.checks = c.checks || {}; if (t.value) c.checks[t.dataset.check] = t.value; else delete c.checks[t.dataset.check]; }
+  else if (t.id === "verdictSel") c.verdict = t.value;
+  else if (t.id === "revConf") c.reviewerConfidence = t.value === "" ? null : Math.max(0, Math.min(100, Number(t.value)));
+  else if (t.id === "claimNotes") c.notes = t.value;
+  else return;
+  renderAll();
+});
+$("claimDetail").addEventListener("click", (e) => {
+  if (selected == null) return;
+  const c = current.claims[selected];
+  if (e.target.id === "addSrcBtn") {
+    if (!isPro() && (c.sources || []).length >= 1) { needPro("Multiple sources per claim"); return; }
+    const url = $("srcUrl").value.trim();
+    if (!/^https?:\/\/\S+$/i.test(url)) { toast("Enter a source URL starting with http:// or https://"); return; }
+    c.sources = c.sources || [];
+    c.sources.push({ url, title: $("srcTitle").value.trim() });
+    renderAll();
   }
+  const rm = e.target.closest("[data-rmsrc]");
+  if (rm) { c.sources.splice(Number(rm.dataset.rmsrc), 1); renderAll(); }
+});
+
+/* ---------- signatures ---------- */
+const SIG_GUIDE = {
+  "fabricated-citation": ["Look up the DOI in a DOI resolver and search the title in library catalogs.", "Check that the authors, year, journal and pages belong together.", "Be wary of citations with future years or missing details."],
+  "suspicious-precision": ["Ask for the original dataset or filing behind the figure.", "Check whether the precision is plausible for the measurement.", "Compare with official statistics or audited reports."],
+  "temporal-drift": ["Check dates against the current date and the source's publication date.", "Verify version numbers against official release notes.", "Look for internal contradictions between dates in the text."],
+  "entity-conflation": ["Verify each attribution separately against authoritative biographies or records.", "Check renames, mergers and aliases with official sources.", "Confirm roles, titles and affiliations at the relevant date."],
+  "ungrounded-superlative": ["Ask what comparison set and metric the superlative relies on.", "Look for rankings from independent sources.", "Treat unsourced superlatives as marketing language until verified."],
+  "unsourced-authority": ["Identify the specific study, expert or organization.", "Check whether the cited authority actually supports the statement.", "Prefer primary sources over summaries."],
+};
+function renderSignatures() {
+  $("signatureGrid").innerHTML = SIGNATURES.map((s) => '<section class="card"><header><h3>' + esc(s.name) + '</h3><span class="badge warn">' + esc(s.id) + '</span></header><div class="card-body"><p>' + esc(s.description) + '</p><h3 style="margin-top:10px">Verification steps</h3><ol style="margin:6px 0 0;padding-left:18px">' + SIG_GUIDE[s.id].map((x) => "<li>" + esc(x) + "</li>").join("") + "</ol></div></section>").join("");
 }
 
-// ---------- Charts ----------
-function chartSvg(c) {
-  const W = 640, H = 300, L = 72, R = 24, T = 20, B = 36, n = c.values.length;
-  const y = (v) => { const t = (v - c.min) / (c.max - c.min); return c.invert ? T + t * (H - T - B) : T + (1 - t) * (H - T - B); };
-  const x = (i) => (c.kind === "bar" ? L + ((i + 0.5) / n) * (W - L - R) : c.x ? L + 20 + ((c.x[i] - c.x[0]) / (c.x.at(-1) - c.x[0])) * (W - L - R - 40) : L + 20 + (i / (n - 1)) * (W - L - R - 40));
-  const span = c.max - c.min, step = [1, 5, 10, 20, 50, 100].find((s) => span / s <= 6) || 100;
-  let s = "";
-  for (let v = c.min; v <= c.max; v += step) s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + y(v) + '" y2="' + y(v) + '" stroke="#d5dcdf"/><text x="' + (L - 10) + '" y="' + (y(v) + 5) + '" text-anchor="end">' + v + (c.unit || "") + "</text>";
-  if (c.kind === "bar") c.values.forEach((v, i) => { const w = Math.min(130, ((W - L - R) / n) * 0.55); s += '<rect x="' + (x(i) - w / 2) + '" y="' + y(v) + '" width="' + w + '" height="' + (y(c.min) - y(v)) + '" fill="' + (i ? "#1262c4" : "#7e8d95") + '"/>'; });
-  else s += '<polyline fill="none" stroke="#1262c4" stroke-width="4" points="' + c.values.map((v, i) => x(i) + "," + y(v)).join(" ") + '"/>' + c.values.map((v, i) => '<circle cx="' + x(i) + '" cy="' + y(v) + '" r="5" fill="#1262c4"/>').join("");
-  c.labels.forEach((t, i) => { if (c.x && i > 2 && i < n - 1) return; if (c.x && i === 2) return; s += '<text x="' + x(i) + '" y="' + (H - 8) + '" text-anchor="middle">' + t + "</text>"; });
-  if (c.x) s += '<text x="' + x(2) + '" y="' + (H - 8) + '" text-anchor="end">2020</text>';
-  return '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + (c.kind === "bar" ? "Bar" : "Line") + " chart. " + c.labels.map((t, i) => t + ": " + c.values[i] + (c.unit || "")).join(", ") + ". Axis runs from " + c.min + " to " + c.max + (c.invert ? ", with the lowest value at the top" : "") + '.">' + s + "</svg>";
-}
-
-// ---------- Training ----------
-function exhibit(r, open) {
-  const e = r.exhibit;
-  if (!e) return null;
-  const box = el("div", { className: "sheet" });
-  if (e.quote) {
-    const q = el("blockquote"), phrase = r.options[r.answer], at = e.quote.toLowerCase().indexOf(phrase.toLowerCase());
-    if (open && at >= 0) q.append("“" + e.quote.slice(0, at), el("mark", { textContent: e.quote.slice(at, at + phrase.length) }), e.quote.slice(at + phrase.length) + "”");
-    else q.textContent = "“" + e.quote + "”";
-    box.append(q, el("p", { className: "from", textContent: e.label }));
-  } else if (e.claim) {
-    box.append(el("p", { className: "from", textContent: "The source says" }), el("p", { className: "src", textContent: e.source }), el("p", { className: "from", textContent: "The post says" }), el("p", { className: "claim", textContent: e.claim }));
-  } else {
-    const holder = el("div"); holder.innerHTML = chartSvg(open && r.reveal ? { ...e.chart, ...r.reveal } : e.chart);
-    box.append(el("p", { className: "cap", textContent: open && r.reveal ? "The same data, drawn fairly" : e.caption }), holder);
+/* ---------- history ---------- */
+function renderHistory() {
+  const h = db.history;
+  const totalClaims = h.reduce((n, a) => n + (a.claims || []).length, 0);
+  const flagged = h.reduce((n, a) => n + auditSummary(a).flagged, 0);
+  $("historyKpis").innerHTML = '<div class="kpi"><div class="k">Saved audits</div><div class="v">' + h.length + '</div><div class="s">' + (isPro() ? "Unlimited with Pro" : "Free tier keeps up to " + FREE_HISTORY) + '</div></div><div class="kpi"><div class="k">Claims verified</div><div class="v">' + totalClaims + '</div></div><div class="kpi"><div class="k">Flagged claims</div><div class="v">' + flagged + "</div></div>";
+  let html = '<thead><tr><th>Audit</th><th>Domain</th><th>Updated</th><th class="num">Claims</th><th class="num">Flagged</th><th class="num">Reviewed</th><th class="num">Avg confidence</th><th></th></tr></thead><tbody>';
+  if (!h.length) html += '<tr><td colspan="8" class="empty">No saved audits yet.</td></tr>';
+  for (const a of h) {
+    const s = auditSummary(a);
+    html += '<tr><td>' + esc(a.title || "Untitled audit") + "</td><td>" + esc(a.domain) + "</td><td>" + esc((a.updatedAt || "").slice(0, 10)) + '</td><td class="num">' + s.claims + '</td><td class="num">' + s.flagged + '</td><td class="num">' + s.reviewed + '</td><td class="num">' + (s.avgConfidence ?? "—") + '</td><td style="white-space:nowrap"><button type="button" class="small" data-open="' + a.id + '">Open</button> <button type="button" class="small danger" data-del="' + a.id + '">Delete</button></td></tr>';
   }
-  return box;
+  $("historyTable").innerHTML = html + "</tbody>";
 }
+$("historyTable").addEventListener("click", (e) => {
+  const o = e.target.closest("[data-open]"), d = e.target.closest("[data-del]");
+  if (o) { const a = db.history.find((x) => x.id === o.dataset.open); if (a) { current = JSON.parse(JSON.stringify(a)); selected = current.claims.length ? 0 : null; fillForm(); showView("workbench"); status("Opened audit: " + (a.title || "Untitled audit")); } }
+  if (d) { db.history = db.history.filter((x) => x.id !== d.dataset.del); persist(); renderHistory(); }
+});
+$("clearHistoryBtn").onclick = () => { db.history = []; persist(); renderHistory(); };
 
-function start(type) { if (type !== "mixed" && !isPro()) { needPro("Single-skill practice rounds"); return; } session = { list: buildSession(rounds.rounds, type), i: 0, log: [] }; showRound(); }
-function quit() { session = null; $("round").hidden = true; $("lobby").hidden = false; }
+/* ---------- reports ---------- */
+function mdToHtml(md) {
+  const lines = md.split("\n");
+  let out = "", inList = false, inTable = false;
+  for (const line of lines) {
+    if (/^\|/.test(line)) {
+      if (/^\|\s*-/.test(line)) continue;
+      const cells = line.split("|").slice(1, -1).map((c) => c.trim());
+      if (!inTable) { out += '<div class="table-wrap"><table class="grid"><thead><tr>' + cells.map((c) => "<th>" + esc(c) + "</th>").join("") + "</tr></thead><tbody>"; inTable = true; }
+      else out += "<tr>" + cells.map((c) => "<td>" + esc(c) + "</td>").join("") + "</tr>";
+      continue;
+    }
+    if (inTable) { out += "</tbody></table></div>"; inTable = false; }
+    if (/^- /.test(line)) { if (!inList) { out += "<ul>"; inList = true; } out += "<li>" + esc(line.slice(2)) + "</li>"; continue; }
+    if (inList) { out += "</ul>"; inList = false; }
+    if (/^### /.test(line)) out += "<h4 style='margin-top:10px'>" + esc(line.slice(4)) + "</h4>";
+    else if (/^## /.test(line)) out += "<h3 style='margin-top:14px;font-size:14px'>" + esc(line.slice(3)) + "</h3>";
+    else if (/^# /.test(line)) out += "<h2 style='font-size:18px'>" + esc(line.slice(2)) + "</h2>";
+    else if (/^> /.test(line)) out += '<div class="note" style="margin-top:4px">' + esc(line.slice(2)) + "</div>";
+    else if (/^---$/.test(line)) out += "<hr style='border:0;border-top:1px solid var(--line);margin:12px 0'>";
+    else if (line.trim()) out += "<p style='margin-top:4px'>" + esc(line) + "</p>";
+  }
+  if (inList) out += "</ul>";
+  if (inTable) out += "</tbody></table></div>";
+  return out;
+}
+function renderReport() {
+  readForm();
+  document.querySelectorAll("[data-pro-tag]").forEach((t) => { t.hidden = isPro(); });
+  if (!current.claims.length) { $("reportPreview").innerHTML = '<div class="empty">Extract claims in the verification workbench to preview the report.</div>'; return; }
+  $("reportPreview").innerHTML = mdToHtml(reportMarkdown(current));
+}
+function download(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+function hasClaims() { readForm(); if (!current.claims.length) { toast("Extract claims first."); return false; } return true; }
+$("exportMdBtn").onclick = () => { if (!hasClaims()) return; download(downloadName(current.title, "md"), reportMarkdown(current), "text/markdown"); status("Exported Markdown report"); };
+$("exportCsvBtn").onclick = () => { if (needPro("CSV export")) return; if (!hasClaims()) return; download(downloadName(current.title, "csv"), reportCSV(current), "text/csv"); status("Exported CSV report"); };
+$("exportJsonBtn").onclick = () => { if (needPro("JSON export")) return; if (!hasClaims()) return; download(downloadName(current.title, "json"), reportJSON(current), "application/json"); status("Exported JSON report"); };
+function printReport() { if (needPro("Printable PDF report")) return; if (!hasClaims()) return; showView("reports"); renderReport(); setTimeout(() => window.print(), 150); }
+$("printBtn").onclick = printReport;
 
-function showRound(answered) {
-  const { list, i } = session, r = list[i];
-  $("lobby").hidden = true; $("round").hidden = false;
-  const leave = el("button", { type: "button", textContent: "Leave" }); leave.onclick = quit;
-  const heading = el("h2", { textContent: r.prompt, tabIndex: -1 });
-  const opts = el("fieldset", { className: "opts" + (answered ? " locked" : "") }, el("legend", { hidden: true, textContent: r.prompt }));
-  r.options.forEach((o, n) => {
-    const right = answered && n === r.answer, wrong = answered && n === answered.pick && !right;
-    const input = el("input", { type: "radio", name: "pick", value: n, checked: !!answered && answered.pick === n, disabled: !!answered });
-    const body = typeof o === "string" ? el("span", {}, o) : el("span", {}, o.text, el("span", { className: "doi", textContent: o.doi }));
-    if (right || wrong) body.prepend(el("span", { className: "tag", textContent: right ? (r.type === "citation" ? "This is the fake" : "Correct answer") : "Your answer" }));
-    opts.append(el("label", { className: "opt" + (typeof o === "string" ? "" : " cite") + (right ? " right" : wrong ? " wrong" : "") }, input, body));
+/* ---------- shortcuts ---------- */
+$("helpBtn").onclick = () => $("helpModal").showModal();
+$("helpModal").addEventListener("click", (e) => { if (e.target.closest("[data-close]")) $("helpModal").close(); });
+document.addEventListener("keydown", (e) => {
+  const mod = e.ctrlKey || e.metaKey;
+  const typing = /input|textarea|select/i.test(document.activeElement.tagName);
+  if (mod && e.key === "Enter") { e.preventDefault(); showView("workbench"); extract(); }
+  else if (mod && e.key.toLowerCase() === "s") { e.preventDefault(); saveAudit(); }
+  else if (mod && e.key.toLowerCase() === "p") { e.preventDefault(); printReport(); }
+  else if (e.altKey && /^[1-4]$/.test(e.key)) { e.preventDefault(); showView(VIEWS[Number(e.key) - 1]); }
+  else if (!typing && (e.key === "j" || e.key === "k") && current.claims.length) {
+    const max = isPro() ? current.claims.length - 1 : Math.min(FREE_CLAIMS, current.claims.length) - 1;
+    selected = Math.max(0, Math.min(max, (selected ?? 0) + (e.key === "j" ? 1 : -1)));
+    renderTable(); renderDetail();
+  } else if (e.key === "?" && !typing) $("helpModal").showModal();
+});
+
+/* ---------- pro ---------- */
+function refreshPro() { renderDomainPicker(); renderAll(); if (view === "history") renderHistory(); if (view === "reports") renderReport(); }
+if (window.ClayFolksPro && window.ClayFolksProConfig) {
+  const cfg = window.ClayFolksProConfig;
+  pro = window.ClayFolksPro.init({
+    app: cfg.slug, buyAppUrl: cfg.buyAppUrl, buyBundleUrl: cfg.buyBundleUrl, buyAllUrl: cfg.buyAllUrl,
+    mount: "#pro-slot", freeLabel: "Free Tier · verification basics",
+    onChange: refreshPro,
   });
-  const parts = [el("div", { className: "meta" }, el("span", { textContent: rounds.types[r.type] + ", round " + (i + 1) + " of " + list.length }), leave), heading, exhibit(r, !!answered), opts];
-
-  if (!answered) {
-    const labels = ["Guessing", "Unsure", "Leaning", "Fairly sure", "Certain"];
-    const sure = el("fieldset", { className: "sure" }, el("legend", { textContent: "How sure are you?" }), el("div", {}, ...CONFIDENCE.map((c, n) => el("label", {}, el("input", { type: "radio", name: "sure", value: c }), c + "%", el("span", { textContent: labels[n] })))));
-    const lock = el("button", { type: "submit", className: "solid", textContent: "Lock in answer", disabled: true });
-    const form = el("form", {}, opts, sure, lock);
-    const val = (name) => form.querySelector('[name="' + name + '"]:checked')?.value;
-    form.onchange = () => { lock.disabled = !(val("pick") && val("sure")); };
-    form.onsubmit = (e) => {
-      e.preventDefault();
-      if (!val("pick") || !val("sure")) return;
-      const pick = Number(val("pick")), entry = { id: r.id, type: r.type, correct: pick === r.answer, confidence: Number(val("sure")), at: Date.now() };
-      mem.history.push(entry); mem.history = mem.history.slice(-1000); session.log.push(entry); keep();
-      showRound({ pick, ...entry });
-    };
-    parts[3] = form;
-  } else {
-    const streak = scoreHistory(mem.history).streak;
-    const line = answered.correct ? (streak > 1 ? "That makes " + streak + " in a row." : "") : answered.confidence >= 80 ? "You were " + answered.confidence + "% sure. Remember this one: confident misses cost the most." : "You were only " + answered.confidence + "% sure, so your doubt was well placed.";
-    const next = el("button", { type: "button", className: "solid", textContent: i + 1 < list.length ? "Next round" : "See results" });
-    next.onclick = () => { session.i++; session.i < list.length ? showRound() : showResults(); };
-    parts.push(el("div", { className: "verdict" + (answered.correct ? "" : " no"), role: "status" }, el("h3", { textContent: answered.correct ? "Correct" : "Not quite" }), line && el("p", { textContent: line }), el("p", { textContent: r.why }), el("p", {}, el("strong", { textContent: "Next time: " }), r.habit)), next);
-  }
-  $("round").replaceChildren(...parts.filter(Boolean));
-  if (answered) $("round").querySelector(".verdict").scrollIntoView({ block: "nearest" }); else { scrollTo(0, 0); heading.focus({ preventScroll: true }); }
 }
 
-const gapText = (s) => (Math.abs(s.gap) < 0.08 ? "Your confidence matches your accuracy." : s.gap > 0 ? "You felt " + pct(s.averageConfidence) + " sure and were right " + pct(s.accuracy) + " of the time. Slow down when something feels obvious." : "You were right " + pct(s.accuracy) + " of the time but felt only " + pct(s.averageConfidence) + " sure. Trust your checks more.");
-function showResults() {
-  const s = scoreHistory(session.log), missed = session.log.filter((h) => !h.correct).map((h) => rounds.rounds.find((r) => r.id === h.id));
-  const again = el("button", { type: "button", className: "solid", textContent: "Play again" }); again.onclick = quit;
-  const see = el("button", { type: "button", textContent: "See my record" }); see.onclick = () => { quit(); location.hash = "record"; };
-  $("round").replaceChildren(...[el("h2", { textContent: "You caught " + session.log.filter((h) => h.correct).length + " of " + s.rounds, tabIndex: -1 }), el("p", { className: "lead", textContent: gapText(s) }),
-    missed.length ? el("h3", { textContent: "Habits to practice" }) : null, missed.length ? el("ul", {}, ...missed.map((r) => el("li", { textContent: r.habit }))) : null, el("div", { className: "row" }, again, see)].filter(Boolean));
-  scrollTo(0, 0); $("round").querySelector("h2").focus({ preventScroll: true });
-}
+renderDomainPicker();
+renderSignatures();
+// Start with the legal domain audit so the workbench shows a complete example.
+current = blankAudit();
+Object.assign(current, { title: DOMAIN_AUDITS[0].title, domain: DOMAIN_AUDITS[0].domain, text: DOMAIN_AUDITS[0].text });
+current.claims = extractClaims(current.text);
+selected = 0;
+fillForm();
+showView(VIEWS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "workbench");
+status("Ready · " + DOMAIN_AUDITS.length + " domain audits · " + SIGNATURES.length + " signature types");
 
-// ---------- Auditor ----------
-const SAMPLES = ["10.1038/nature14539", "Ferrand, L., & Osei, K. (1953). Sleep loss and memory in shift workers. Nature. doi:10.1038/171737a0", "10.1016/S0140-6736(97)11096-0", "Deep learning removes sampling error in clinical trials. doi:10.1038/s41591-019-9999-x", "The spread of true and false news online", "https://www.example.com"];
-function resultCard(r) {
-  const rec = r.record, names = rec ? rec.authors.slice(0, 3).join(", ") + (rec.authors.length > 3 ? " and others" : "") : "";
-  return el("article", { className: "res" }, el("p", { className: "in", textContent: r.input }), el("h3", { textContent: r.headline }), el("p", { textContent: r.detail }),
-    rec && el("p", { className: "rec" }, el("b", { textContent: rec.title }), [names, rec.source, rec.year].filter(Boolean).join(". "), rec.doi ? el("span", { className: "doi", textContent: rec.doi }) : null),
-    r.link && el("p", { style: "margin-top:10px" }, el("a", { href: r.link, target: "_blank", rel: "noopener noreferrer", textContent: r.kind === "url" ? "Open the archived copy" : "Open the source" })),
-    r.checks.length ? el("p", { className: "via", textContent: r.checks.map((c) => c.name + ": " + c.state).join(" · ") }) : null);
-}
-async function runAudit(e) {
-  e.preventDefault();
-  if (!isPro()) { needPro("Live Citation Auditor"); return; }
-  const lines = [...new Set($("auditText").value.split("\n").map((s) => s.trim()).filter(Boolean))];
-  if (!lines.length) { $("auditStatus").textContent = "Paste at least one source first."; $("auditText").focus(); return; }
-  const list = lines.slice(0, 10), out = [];
-  $("auditGo").disabled = true; $("results").replaceChildren();
-  for (const [n, line] of list.entries()) {
-    $("auditStatus").textContent = "Checking " + (n + 1) + " of " + list.length + "...";
-    const r = await auditSource(line, { known });
-    out.push(r);
-    const card = resultCard(r); card.dataset.s = r.status; $("results").append(card);
-  }
-  const bad = out.filter((r) => r.status === "bad").length, care = out.filter((r) => ["caution", "unknown"].includes(r.status)).length;
-  $("auditStatus").textContent = "Checked " + out.length + ". " + (bad ? bad + " failed. " : "") + (care ? care + (care === 1 ? " needs" : " need") + " a closer look. " : "") + (!bad && !care ? "No problems found. " : "") + (lines.length > 10 ? "Only the first 10 lines were checked." : "");
-  $("auditGo").disabled = false;
-}
-
-// ---------- Checklist and record ----------
-function showChecklist() {
-  $("checklist").replaceChildren(...checklist.items.map((it) => {
-    const box = el("input", { type: "checkbox", checked: mem.checks.includes(it.id) });
-    box.onchange = () => { mem.checks = box.checked ? [...mem.checks, it.id] : mem.checks.filter((x) => x !== it.id); keep(); checkStatus(); };
-    return el("li", {}, el("label", {}, box, el("span", { textContent: it.text })));
-  }));
-  checkStatus();
-}
-function checkStatus(extra) {
-  const n = checklist.items.filter((i) => mem.checks.includes(i.id)).length, all = checklist.items.length;
-  $("checkStatus").textContent = extra || (n === all ? "All " + all + " done. Share it with the source attached." : n + " of " + all + " done.");
-}
-function showRecord() {
-  const s = scoreHistory(mem.history), box = $("stats");
-  if (!s.rounds) { box.replaceChildren(el("p", { className: "lead", textContent: "Nothing here yet. Play a few rounds and your accuracy, streaks and calibration will show up." }), el("a", { href: "#train", textContent: "Start training" })); return; }
-  const num = (t, v) => el("div", {}, el("dt", { textContent: t }), el("dd", { textContent: v }));
-  const W = 360, H = 300, x = (c) => 46 + ((c - 30) / 70) * (W - 60), y = (a) => 16 + (1 - a) * (H - 56);
-  let g = "";
-  for (const a of [0, 0.5, 1]) g += '<line x1="46" x2="' + (W - 14) + '" y1="' + y(a) + '" y2="' + y(a) + '" stroke="#b9c4c8"/><text x="38" y="' + (y(a) + 5) + '" text-anchor="end">' + a * 100 + "%</text>";
-  g += '<line x1="' + x(35) + '" y1="' + y(0.35) + '" x2="' + x(95) + '" y2="' + y(0.95) + '" stroke="#505c62" stroke-dasharray="5 5"/>';
-  for (const b of s.buckets) { g += '<text x="' + x(b.confidence) + '" y="' + (H - 20) + '" text-anchor="middle">' + b.confidence + "%</text>"; if (b.rounds) g += '<circle cx="' + x(b.confidence) + '" cy="' + y(b.accuracy) + '" r="' + Math.min(15, 6 + Math.sqrt(b.rounds) * 1.5) + '" fill="#1262c4"/>'; }
-  const chart = el("div"); chart.innerHTML = '<svg viewBox="0 0 ' + W + " " + H + '" role="img" aria-label="' + s.buckets.filter((b) => b.rounds).map((b) => "When " + b.confidence + "% sure, right " + pct(b.accuracy) + " of the time").join(". ") + '">' + g + '<text x="' + (W + 30) / 2 + '" y="' + (H - 2) + '" text-anchor="middle">How sure you were</text></svg>';
-  const clear = el("button", { type: "button", textContent: "Erase my record" });
-  clear.onclick = () => { if (clear.dataset.sure) { mem.history = []; keep(); showRecord(); } else { clear.dataset.sure = 1; clear.textContent = "Tap again to erase everything"; } };
-  const save = el("button", { type: "button", textContent: "Export JSON" });
-  save.onclick = () => { const a = el("a", { href: URL.createObjectURL(new Blob([JSON.stringify({ summary: s, history: mem.history }, null, 2)], { type: "application/json" })), download: "hunter-record.json" }); a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 1000); };
-  box.replaceChildren(el("p", { className: "lead", textContent: gapText(s) }), el("dl", { className: "nums" }, num("Accuracy", pct(s.accuracy)), num("Calibration", s.calibration + "/100"), num("Current streak", s.streak), num("Best streak", s.bestStreak)),
-    el("div", { className: "two" }, el("div", {}, el("h3", { textContent: "Were you as right as you felt?" }), chart, el("p", { className: "fine", style: "margin-top:4px", textContent: "Dots on the dashed line mean perfect calibration. Below the line means overconfident." })),
-      el("div", {}, el("h3", { textContent: "By skill" }), el("table", {}, el("tbody", {}, ...Object.entries(rounds.types).map(([k, t]) => el("tr", {}, el("th", { scope: "row", textContent: t }), el("td", { textContent: s.byType[k] ? pct(s.byType[k].accuracy) + " of " + s.byType[k].rounds : "Not tried" }))))))), el("div", { className: "row" }, save, clear));
-}
-
-function route() {
-  const id = ["train", "audit", "share", "record"].includes(location.hash.slice(1)) ? location.hash.slice(1) : "train";
-  for (const s of document.querySelectorAll("main > section")) s.hidden = s.id !== id;
-  for (const a of document.querySelectorAll("nav a")) a.hash === "#" + id ? a.setAttribute("aria-current", "page") : a.removeAttribute("aria-current");
-  if (id === "record") showRecord();
-  scrollTo(0, 0);
-}
-
-async function init() {
-  const load = (u) => fetch(u).then((r) => { if (!r.ok) throw new Error(u); return r.json(); });
-  try { [rounds, checklist] = await Promise.all([load("data/rounds.json"), load("data/checklist.json")]); }
-  catch { document.querySelector("main").replaceChildren(el("p", { textContent: "The app data did not load. Open this page from a web server (npm start) and reload." })); return; }
-  load("data/known-sources.json").then((k) => { known = k.sources; }).catch(() => {});
-  if (window.ClayFolksPro && window.ClayFolksProConfig) {
-    const cfg = window.ClayFolksProConfig;
-    pro = window.ClayFolksPro.init({
-      app: cfg.slug, buyBundleUrl: cfg.buyBundleUrl, buyAllUrl: cfg.buyAllUrl,
-      mount: "header", freeLabel: "Free Mode",
-      onChange: () => { applyProGating(); route(); },
-    });
-  }
-  $("typeList").append(...Object.entries(rounds.types).map(([k, t]) => { const n = rounds.rounds.filter((r) => r.type === k).length; const b = el("button", { type: "button" }, t, el("span", { textContent: n + " rounds" })); b.onclick = () => start(k); return b; }));
-  $("startMixed").onclick = () => start("mixed");
-  $("auditForm").onsubmit = runAudit;
-  $("auditSample").onclick = () => { $("auditText").value = SAMPLES.join("\n"); $("auditText").focus(); };
-  $("clearList").onclick = () => { mem.checks = []; keep(); showChecklist(); };
-  $("copyList").onclick = async () => { try { await navigator.clipboard.writeText(checklist.items.map((i) => "[" + (mem.checks.includes(i.id) ? "x" : " ") + "] " + i.text).join("\n")); checkStatus("Checklist copied."); } catch { checkStatus("Your browser blocked copying."); } };
-  showChecklist();
-  addEventListener("hashchange", route);
-  applyProGating();
-  route();
-}
-init();
-if ("serviceWorker" in navigator && location.protocol.startsWith("http")) navigator.serviceWorker.register("sw.js").catch(() => {});
+if ("serviceWorker" in navigator && location.protocol.startsWith("http")) window.addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch(() => {}));

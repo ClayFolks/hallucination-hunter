@@ -3,7 +3,7 @@
     "name": "Hallucination Hunter",
     "slug": "hallucination-hunter",
     "version": "1.0.0",
-    "description": "AI-era verification gym and live citation auditor: spot fake citations, twisted stats, misleading charts and anachronistic quotes, then check real sources against Crossref, OpenAlex and the Wayback Machine. Made by Farbod Yekta.",
+    "description": "AI Output Verification & Fact-Check Workbench: claim extraction, hallucination signature flags, verification checklists, confidence scoring and audit history. Made by Farbod Yekta.",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",

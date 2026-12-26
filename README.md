@@ -1,94 +1,83 @@
 # Hallucination Hunter
 
-AI tools write confident citations, numbers and quotes that are sometimes made up. This app trains you to catch them, then checks real sources against live databases.
+Hallucination Hunter is an AI Output Verification & Fact-Check Workbench. Paste AI-generated text or load a realistic domain audit, extract atomic claims, flag common hallucination signatures, run a structured verification checklist with source links and confidence scoring, track verification audit history, and export Claim Verification Reports.
 
 **Live app:** https://clayfolks.github.io/hallucination-hunter/
 
-## Train
+## Languages and tech stack
 
-22 rounds across four skills:
+| Part | Built with |
+| --- | --- |
+| Web app (PWA) | HTML5, CSS3, JavaScript (ES modules), no build step |
+| Verification engine | JavaScript: sentence segmentation, claim extraction, claim typing, signature detection, confidence scoring |
+| Domain audit samples and data | JSON and JavaScript data modules |
+| REST API | Node.js (built-in HTTP server) |
+| Mobile app | JavaScript, React Native (Expo) |
+| Tests | Node.js built-in test runner |
 
-- **Fake citations:** find the invented paper, the wrong DOI, or the impossible date
-- **Twisted stats:** compare a post with the source it quotes
-- **Misleading charts:** cut-off axes, picked dates, uneven time steps and flipped scales, each redrawn fairly after you answer
-- **Out-of-time quotes:** find the word or object that did not exist yet
+## Workbench sections
 
-You say how sure you are on every round. The app tracks accuracy, streaks and **calibration**, which is how well your confidence matches your results. Some rounds are honest on purpose, so marking everything as false will not work.
+- **Verification workbench:** paste any AI-generated text or load one of five domain audits (legal citations, financial filings, medical claims, technical API docs, historical statistics). The engine splits the text into atomic claims, classifies each claim by type, and flags hallucination signatures: fabricated or unverifiable citations, suspicious precision, temporal drift, entity conflation, ungrounded superlatives, and unsourced appeals to authority. Each claim has a six-point verification checklist (Pass / Unclear / Fail), source-link attachments, a verdict, reviewer confidence and notes. A confidence score from 0 to 100 combines checklist results, sources, signatures and verdict.
+- **Signature guide:** definitions of the six signature types with verification steps.
+- **Audit history:** saved audits in `localStorage`, with claim, flagged, reviewed and average-confidence columns.
+- **Reports:** Claim Verification Report preview and export as Markdown, CSV or JSON, or a printable report that can be saved as PDF.
 
-## Check a source
+The domain audits are constructed examples written to contain typical hallucination patterns; the organizations, cases and figures in them are illustrative.
 
-Paste up to 10 titles, citations, DOIs or web addresses. The app looks for:
+## Free vs. Pro
 
-- DOIs that do not exist, or that belong to a different paper
-- Titles with no match, or with a near match that has changed wording
-- Years and authors that do not agree with the record
-- Retracted papers
-- Archived copies of web pages
+The web app is free for its core features. A one-time license key unlocks the rest.
 
-It uses [Crossref](https://www.crossref.org/documentation/retrieve-metadata/rest-api/), [OpenAlex](https://docs.openalex.org/), the [Wayback Machine](https://archive.org/help/wayback_api.php) and the DOI.org registry. None of them needs a key. If they cannot be reached, the app uses `data/known-sources.json`, a short offline list, and says so. It never calls a source fake because a service was down.
+**Free for everyone:**
 
-A source that exists can still be misquoted. Read it before you rely on it.
+- Paste any text and extract claims with signature flags
+- 2 of 5 domain audits (legal citations and financial filings)
+- Verification checklist, one source per claim, verdicts and confidence scores for the first 8 claims
+- Up to 3 saved audits in history
+- Signature guide
+- Markdown report export
 
-There is also a 10-point checklist to use before you share something.
+**Pro unlocks:**
+
+- All 5 domain audits
+- Verification of every extracted claim
+- Multiple sources per claim and reviewer confidence
+- Unlimited audit history
+- CSV and JSON exports and printable PDF reports
+
+- [$4.99 Hallucination Hunter Pro license](https://payhip.com/b/uF73g)
+- [$24.99 Bundle 2](https://payhip.com/b/SZ2GI)
+- [$29.99 ClayFolks All-Access Pass](https://payhip.com/b/DQT94)
+
+To activate, click **Unlock Pro** and paste the license key from your download. Existing Hallucination Hunter and All-Access keys continue to work.
+
+## Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| Ctrl/Cmd + Enter | Extract claims |
+| Ctrl/Cmd + S | Save the audit to history |
+| Alt + 1 … 4 | Switch sections |
+| J / K | Next / previous claim |
+| Ctrl/Cmd + P | Printable report (Pro) |
+| ? | Show shortcuts |
 
 ## Run it
 
 ```bash
-npm start        # web app and API on http://localhost:3000
+npm start        # web app and REST API on http://localhost:3000
 npm test
 npm run sync     # after editing data/ or web/core.js
 ```
 
-No packages to install for the web app or API (Node 20 or newer).
+The REST API keeps the earlier endpoints for rounds, checklists, scoring and source audits (`/api/health`, `/api/rounds`, `/api/checklist`, `/api/session`, `/api/score`, `/api/audit`). The React Native app in `mobile/` is the earlier companion app.
 
-### REST API
+GitHub Pages serves the `gh-pages` branch, which contains the contents of `web/`.
 
-| Method | Path | Input |
-| --- | --- | --- |
-| GET | `/api/health` | |
-| GET | `/api/rounds` | |
-| GET | `/api/session` | `?type=mixed` (or `citation`, `stat`, `chart`, `quote`) |
-| GET | `/api/checklist` | |
-| POST | `/api/score` | `{ "history": [{ "type": "stat", "correct": true, "confidence": 80 }] }` |
-| POST | `/api/audit` | `{ "source": "10.1038/nature14539" }` or `{ "sources": [...] }` |
+## Privacy
 
-```bash
-curl -X POST localhost:3000/api/audit -H 'Content-Type: application/json' \
-  -d '{"source":"10.1038/nature14539"}'
-```
-
-### Mobile app (Expo)
-
-```bash
-cd mobile
-npm install
-npm start
-```
-
-## Training material
-
-The genuine citations are real papers with metadata from Crossref. The fake citations, surveys, charts and quoted documents were written for this game, and their authors are invented. Edit `data/rounds.json` to add your own rounds.
-
-## Layout
-
-```
-web/      installable web app, no build step
-data/     rounds, checklist and offline source list
-api/      REST API
-mobile/   React Native app
-tests/    engine tests
-```
-
-## Free vs. Pro
-
-Hallucination Hunter is free for its core features (about 25% of the features). Pro unlocks the rest with a ClayFolks license key.
-
-- [$4.99 Hallucination Hunter Pro License](https://payhip.com/b/uF73g)
-- [$24.99 ClayFolks Bundle 2 (10 New Apps)](https://payhip.com/b/SZ2GI)
-- [$29.99 ClayFolks All-Access Pass](https://payhip.com/b/DQT94)
-
-To activate, click **Unlock Pro** in the app and paste the license key from your Payhip download. The key is checked on your device, and Pro stays unlocked in that browser until you click **Clear / Lock**.
+Pasted text, claims, checklist results and sources stay in your browser.
 
 ## License
 
-MIT. Copyright (c) 2026 ClayFolks.
+MIT. Copyright (c) 2026 ClayFolks. See [LICENSE](LICENSE).
