@@ -189,3 +189,5 @@ dialog.modal td:first-child { width: 180px; }
   kbd { display: none; }
 }
 .cols-side-r { grid-template-columns: minmax(0, 1fr) 400px; } .brand { flex-shrink: 0; } .views { min-width: 0; overflow-x: auto; } table.grid td .badge { margin: 1px 0; white-space: normal; } @media (max-width: 980px) { .cols-side-r { grid-template-columns: minmax(0, 1fr); } }
+
+@media (max-width: 420px) { .views { gap: 0; } .views button { padding: 0 3px; font-size: 12px; } }
